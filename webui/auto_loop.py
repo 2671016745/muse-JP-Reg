@@ -13,6 +13,8 @@ from __future__ import annotations
 import logging
 import queue
 import random
+import secrets
+import string
 import threading
 import time
 from typing import Optional
@@ -23,6 +25,16 @@ from musepy.runner import proxy_endpoint
 from . import db, registrar
 
 logger = logging.getLogger("auto_loop")
+
+
+def _gen_random_password(length: int = 16) -> str:
+    """真随机密码（secrets，非 random）：字母+数字，去易混淆字符。"""
+    alphabet = (
+        string.ascii_letters
+        + string.digits
+        + "!@#$%^&*-_=+?"
+    )
+    return "".join(secrets.choice(alphabet) for _ in range(length))
 
 
 class AutoLoopState:
@@ -69,6 +81,7 @@ class AutoLoopController:
         self._max_per_ip: int = 6
         self._target_count: int = 0
         self._stop_on_reject: bool = True
+        self._password_mode: str = "none"   # "none" | "random"
 
     def start(self, options: dict) -> dict:
         with self._lock:
@@ -92,6 +105,9 @@ class AutoLoopController:
             self._max_per_ip = max(1, int(self._options.get("max_per_ip") or 6))
             self._target_count = max(0, int(self._options.get("target_count") or 0))
             self._stop_on_reject = bool(self._options.get("stop_on_reject", True))
+            self._password_mode = (
+                str(self._options.get("password_mode") or "").strip().lower() or "none"
+            )
             self._proxy_pool = _parse_proxy_pool(self._options.get("proxy_pool") or "")
             self._last_message = (
                 f"批量调度已启动 (并发={self._concurrency}, "
@@ -389,6 +405,13 @@ class AutoLoopController:
                     current_account = acc
                     retries = 0
 
+                    # 批量「随机生成」模式：给账号配一个真随机密码（池账号已有密码则不动）
+                    if self._password_mode == "random" and not (acc.get("password") or "").strip():
+                        acc["password"] = _gen_random_password()
+                        logger.info(
+                            f"[worker-{worker_id}] 已生成真随机密码 (len={len(acc['password'])})"
+                        )
+
                 # 选择或复用 sticky 代理
                 if proxy_line is None:
                     proxy_line = self._pick_proxy(current=None, avoid=avoid_proxy)
@@ -396,6 +419,7 @@ class AutoLoopController:
 
                 run_options = dict(self._options)
                 run_options["proxy"] = proxy_line or ""
+                run_options["password"] = (current_account or {}).get("password") or ""
 
                 try:
                     run_id = registrar.start_registration(current_account, run_options)

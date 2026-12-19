@@ -135,6 +135,7 @@ def _do_register(
             resolve_ip=bool(options.get("resolve_ip", True)),
             redeem_mode=options.get("redeem_mode") or "pool",
             invite_code=options.get("invite_code") or "",
+            password=(options.get("password") or account.get("password") or "").strip(),
             on_phase=_on_phase,
             on_early_save=_on_early_save,
             claim_pool_code=db.claim_invite_code,

@@ -97,6 +97,7 @@ class AutoLoopStartReq(BaseModel):
     redeem_mode: str = "pool"         # "pool" | "none"
     auto_pool_own_code: bool = True
     stop_on_reject: bool = True
+    password_mode: str = "none"       # "none"（无密码）| "random"（真随机密码）
 
 
 class InviteImportReq(BaseModel):

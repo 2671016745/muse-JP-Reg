@@ -100,6 +100,7 @@ class MuseRegisterResult:
     disclosure_version: str = ""
     ip: str = ""
     last_error: str = ""
+    password: str = ""              # 批量模式「随机生成」时为真随机密码；无密码登录场景留空
     extra: dict = field(default_factory=dict)
 
     def to_db_dict(self) -> dict:
@@ -130,6 +131,7 @@ class MuseRegisterResult:
             "resolved_destination": self.resolved_destination,
             "disclosure_version": self.disclosure_version,
             "last_error": self.last_error,
+            "password": self.password,
         }
 
 
@@ -151,6 +153,7 @@ class MuseFlow:
         resolve_ip: bool = True,
         redeem_mode: str = "pool",   # "none" | "single" | "pool"
         invite_code: str = "",
+        password: str = "",          # 账号密码（批量「随机生成」模式注入；Muse 本身无密码登录，仅落盘记录）
         on_phase: Optional[Callable[[str, dict], None]] = None,
         on_early_save: Optional[Callable[[MuseRegisterResult], None]] = None,
         claim_pool_code: Optional[Callable[[], Optional[str]]] = None,
@@ -169,6 +172,7 @@ class MuseFlow:
         self.resolve_ip = bool(resolve_ip)
         self.redeem_mode = (redeem_mode or "none").strip().lower()
         self.invite_code = (invite_code or "").strip()
+        self.password = (password or "").strip()
 
         self.on_phase = on_phase
         self.on_early_save = on_early_save
@@ -180,6 +184,7 @@ class MuseFlow:
             first_name=self.first_name,
             last_name=self.last_name,
             date_of_birth=self.date_of_birth,
+            password=self.password,
         )
 
     def _phase(self, stage: str, msg: str = "") -> None:

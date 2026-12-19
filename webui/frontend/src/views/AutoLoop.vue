@@ -44,6 +44,7 @@ async function start() {
       otp_timeout: parseInt(form.value.otpTimeout, 10) || 45,
       cool_down_seconds: parseFloat(form.value.autoCoolDown) || 0,
       target_count: parseInt(form.value.autoTargetCount, 10) || 0,
+      password_mode: form.value.autoPasswordMode || 'none',
       lang: form.value.lang || 'ja',
       impersonate: form.value.impersonate || 'chrome142',
       send_caa: !!form.value.autoSendCaa,
@@ -80,6 +81,12 @@ async function call(fn, name) {
         </el-form-item>
         <el-form-item label="目标成功数 (0=不限)" style="margin: 0">
           <el-input-number v-model="form.autoTargetCount" :min="0" :max="100000" />
+        </el-form-item>
+        <el-form-item label="账号密码" style="margin: 0">
+          <el-radio-group v-model="form.autoPasswordMode">
+            <el-radio value="none">无密码</el-radio>
+            <el-radio value="random">随机生成（真随机）</el-radio>
+          </el-radio-group>
         </el-form-item>
         <el-form-item label="OTP 超时(秒)" style="margin: 0">
           <el-input-number v-model="form.otpTimeout" :min="15" :max="300" />

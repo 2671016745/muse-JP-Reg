@@ -29,6 +29,7 @@ const defaults = {
   autoSendFalco: true,
   autoResolveIp: true,
   autoStopOnReject: true,
+  autoPasswordMode: 'none',      // 'none'（无密码）| 'random'（真随机密码）
 }
 
 export function proxyText(form) {
