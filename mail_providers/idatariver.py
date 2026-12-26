@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json as _json
 import logging
+import re
 import secrets
 import threading
 import time
@@ -42,10 +43,19 @@ _RETRYABLE_CODES = {1000, 1003}
 
 
 def _parse_dt(raw: Any) -> Optional[float]:
-    """把邮件时间字段解析成 epoch 秒；解析不出来返回 None（保守当旧信）。"""
-    if not raw:
+    """把邮件时间字段解析成 epoch 秒；解析不出来返回 None（保守当旧信）。
+
+    实测 messages 接口的 time 字段直接是 epoch 秒数（如 1798259106），
+    日期字符串反而少见 —— 纯数字直接当秒数。
+    """
+    if raw is None:
         return None
-    s = str(raw).strip().replace("T", " ").replace("Z", "")
+    if isinstance(raw, (int, float)):
+        return float(raw)
+    s = str(raw).strip()
+    if s.isdigit():
+        return float(s)
+    s = s.replace("T", " ").replace("Z", "")
     s = s.split(".")[0].split("+")[0]
     for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
         try:
@@ -54,6 +64,16 @@ def _parse_dt(raw: Any) -> Optional[float]:
         except ValueError:
             continue
     return None
+
+
+# 163.com 等国内邮箱正文内联 CSS 里的颜色函数，会产出 6 位数字串
+# （oklab(0.952693 …)），extract_otp 的 6 位正则会误命中 —— 提码前先剔除。
+_RE_CSS_COLOR = re.compile(r"(?i)\b(?:oklab|lab|lch|rgb|rgba|hsl|hsla)\s*\([^)]*\)")
+
+
+def _sanitize_body(body: str) -> str:
+    """剔除 CSS 颜色函数等噪声后再提 OTP，避免 oklab(0.952693) 之类的假码。"""
+    return _RE_CSS_COLOR.sub(" ", body or "")
 
 
 @register
@@ -263,7 +283,7 @@ class IDataRiverMailProvider(MailProvider):
 
                     # 新邮件 → 请求正文找验证码
                     body = self._message_body(mid)
-                    otp = extract_otp(body)
+                    otp = extract_otp(_sanitize_body(body))
                     if otp:
                         logger.info(
                             f"[idatariver] ✅ OTP={otp} (msg={mid}, "
@@ -281,7 +301,8 @@ class IDataRiverMailProvider(MailProvider):
             except Exception as e:
                 logger.warning(f"[idatariver] 轮询异常（吃掉重试）: {e}")
 
-            time.sleep(1.5)
+            # 接口限流 qpm=5（每分钟 5 次），轮询间隔必须 ≥12s，否则 code=1003 限流
+            time.sleep(12)
 
         raise TimeoutError(f"IDataRiver OTP timeout {timeout}s for {email_addr}")
 
