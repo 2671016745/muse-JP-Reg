@@ -51,14 +51,19 @@ async function saveIdrKeys() {
   }
 }
 
+const visibleProviders = computed(
+  () => providers.value.filter((p) => p.line_segments > 0 || p.kind === 'idatariver'),
+)
+
 async function loadProviders() {
   try {
-    const r = await getMailProviders(true)
+    const r = await getMailProviders()
     providers.value = r.providers || []
     const cur = r.current
-    kind.value = providers.value.some((p) => p.kind === cur)
+    const vis = visibleProviders.value
+    kind.value = vis.some((p) => p.kind === cur)
       ? cur
-      : (providers.value[0]?.kind || 'icloud_relay')
+      : (vis[0]?.kind || 'icloud_relay')
   } catch (e) {
     ElMessage.error(e.message)
   }
@@ -152,6 +157,7 @@ async function doImport() {
           <el-select v-model="kind" style="width: 280px" placeholder="请选择">
             <el-option
               v-for="p in providers"
+              v-show="p.line_segments > 0 || p.kind === 'idatariver'"
               :key="p.kind"
               :label="p.display_name"
               :value="p.kind"
