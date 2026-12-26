@@ -2,7 +2,7 @@
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { importAccounts, syncLocalIcloud } from '@/api/accounts'
-import { getMailProviders } from '@/api/settings'
+import { getMailProviders, saveMailConfig } from '@/api/settings'
 import { useStatsStore } from '@/stores/stats'
 import { useRuntimeStore } from '@/stores/runtime'
 
@@ -25,6 +25,31 @@ const current = computed(
 const lineCount = computed(
   () => text.value.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#')).length,
 )
+
+const isIdr = computed(() => current.value?.kind === 'idatariver')
+const idrText = ref('')
+
+async function saveIdrKeys() {
+  const keys = idrText.value
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+  if (!keys.length) {
+    ElMessage.warning('请粘贴至少一个 apikey（每行一个）')
+    return
+  }
+  try {
+    await saveMailConfig({
+      mail_source: 'idatariver',
+      idr_apikey: keys.join('\n'),
+    })
+    const n = new Set(keys.map((k) => k.toLowerCase())).size
+    ElMessage.success(`已保存 ${n} 个 apikey，批量注册时会自动轮流使用`)
+    idrText.value = ''
+  } catch (e) {
+    ElMessage.error('保存失败: ' + e.message)
+  }
+}
 
 async function loadProviders() {
   try {
@@ -138,40 +163,61 @@ async function doImport() {
         </el-form-item>
       </el-form>
 
-      <p class="hint" v-if="current">
+      <p class="hint" v-if="current && !isIdr">
         每行一个，{{ current.line_segments }} 段（用 <code>----</code> 分隔）：
         <code>{{ current.import_hint || '' }}</code>
       </p>
 
-      <el-input
-        v-model="text"
-        type="textarea"
-        :rows="11"
-        class="mono"
-        :placeholder="current?.import_placeholder || ''"
-      />
+      <template v-if="isIdr">
+        <p class="hint">
+          iDataRiver 临时邮箱：粘贴 apikey，<b>每行一个</b>，数量随意；批量注册时自动轮流使用。
+        </p>
+        <el-input
+          v-model="idrText"
+          type="textarea"
+          :rows="8"
+          class="mono"
+          placeholder="idr_***
+idr_***
+idr_***"
+        />
+        <div style="margin-top: 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+          <el-button type="primary" @click="saveIdrKeys">保存 API Keys</el-button>
+          <span class="hint">{{ result }}</span>
+        </div>
+      </template>
 
-      <div style="margin-top: 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
-        <el-button type="primary" :loading="loading" @click="doImport">批量导入</el-button>
-        <span class="hint" v-if="lineCount">待导入 {{ lineCount }} 行</span>
-        <span class="hint">{{ result }}</span>
-      </div>
+      <template v-else>
+        <el-input
+          v-model="text"
+          type="textarea"
+          :rows="11"
+          class="mono"
+          :placeholder="current?.import_placeholder || ''"
+        />
 
-      <el-alert
-        v-if="errors.length"
-        type="error"
-        :closable="true"
-        show-icon
-        style="margin-top: 12px"
-        title="以下行格式不合法，整批已拒绝（号池未被修改）"
-        @close="errors = []"
-      >
-        <ul class="err-list">
-          <li v-for="e in errors" :key="e.line">
-            <b>第 {{ e.line }} 行</b>：{{ e.error }}
-          </li>
-        </ul>
-      </el-alert>
+        <div style="margin-top: 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+          <el-button type="primary" :loading="loading" @click="doImport">批量导入</el-button>
+          <span class="hint" v-if="lineCount">待导入 {{ lineCount }} 行</span>
+          <span class="hint">{{ result }}</span>
+        </div>
+
+        <el-alert
+          v-if="errors.length"
+          type="error"
+          :closable="true"
+          show-icon
+          style="margin-top: 12px"
+          title="以下行格式不合法，整批已拒绝（号池未被修改）"
+          @close="errors = []"
+        >
+          <ul class="err-list">
+            <li v-for="e in errors" :key="e.line">
+              <b>第 {{ e.line }} 行</b>：{{ e.error }}
+            </li>
+          </ul>
+        </el-alert>
+      </template>
     </el-card>
   </div>
 </template>

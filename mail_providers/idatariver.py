@@ -17,6 +17,7 @@ from __future__ import annotations
 import json as _json
 import logging
 import secrets
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -70,10 +71,10 @@ class IDataRiverMailProvider(MailProvider):
 
     config_fields = [
         ConfigField(
-            "idr_apikey", "API Key",
-            type="password",
+            "idr_apikey", "API Keys（每行一个）",
+            type="secret",
             placeholder="idr_***",
-            help="iDataRiver 控制台复制的 apikey（所有接口都走 query 参数鉴权）",
+            help="iDataRiver 控制台复制的 apikey，每行一个；批量注册时自动轮流使用，可任意添加数量",
         ),
         ConfigField(
             "idr_base_url", "接口地址",
@@ -83,13 +84,24 @@ class IDataRiverMailProvider(MailProvider):
     ]
 
     def __init__(self, apikey: str = "", base_url: str = ""):
-        if not (apikey or "").strip():
-            raise ValueError("idatariver apikey 不能为空")
-        self.apikey = apikey.strip()
+        keys = [k.strip() for k in (apikey or "").splitlines() if k.strip()]
+        if not keys:
+            raise ValueError("idatariver apikey 不能为空（每行一个）")
+        self._keys = keys
+        self._key_idx = 0
+        self._key_lock = threading.Lock()
+        self.apikey = keys[0]          # 兼容旧代码/日志展示
         self.base_url = (base_url or DEFAULT_BASE_URL).strip().rstrip("/")
         self._mailbox_id: str = ""      # generate 返回的邮箱 id（messages 接口要用）
         self._seen_msg_ids: set[str] = set()
         self._rng = secrets.SystemRandom()
+
+    def _next_key(self) -> str:
+        """轮换取下一个 apikey（线程安全，批量并发时自动分摊到多个 key）。"""
+        with self._key_lock:
+            k = self._keys[self._key_idx % len(self._keys)]
+            self._key_idx += 1
+            return k
 
     # ──────────────────────── 构造入口 ────────────────────────
 
@@ -108,7 +120,7 @@ class IDataRiverMailProvider(MailProvider):
     def _request(self, path: str, params: dict, timeout: int = 20, retries: int = 2):
         """GET 请求信封接口。code 为 1000/1003 时退避重试。"""
         params = dict(params or {})
-        params["apikey"] = self.apikey
+        params["apikey"] = self._next_key()
         url = f"{self.base_url}{path}?" + urllib.parse.urlencode(params)
 
         last_err = ""

@@ -1041,7 +1041,7 @@ def get_mail_config() -> dict:
     for p in list_providers():
         for f in p["config_fields"]:
             key = f["key"]
-            if f.get("type") == "password":
+            if f.get("type") in ("password", "secret"):
                 out[key] = "***" if get_setting(key) else ""
             else:
                 out[key] = get_setting(key, "")
@@ -1062,7 +1062,7 @@ def save_mail_config(data: dict) -> None:
             if key not in data:
                 continue
             val = data[key]
-            if f.get("type") == "password":
+            if f.get("type") in ("password", "secret"):
                 if not val or val == "***":
                     continue
             set_setting(key, str(val).strip())

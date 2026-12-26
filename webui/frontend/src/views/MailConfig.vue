@@ -19,11 +19,13 @@ const fields = computed(() => current.value?.config_fields || [])
 const canTest = computed(() => !!current.value && !current.value.pooled)
 
 function phFor(f) {
-  if (f.type === 'password' && saved.value[f.key] === '***') {
+  if ((f.type === 'password' || f.type === 'secret') && saved.value[f.key] === '***') {
     return '已设置（留空则不修改）'
   }
   return f.placeholder || ''
 }
+
+const isMasked = (f) => f.type === 'password' || f.type === 'secret'
 
 async function load() {
   loading.value = true
@@ -36,7 +38,7 @@ async function load() {
     const next = {}
     for (const p of providers.value) {
       for (const f of p.config_fields) {
-        next[f.key] = f.type === 'password' ? '' : (saved.value[f.key] ?? '')
+        next[f.key] = isMasked(f) ? '' : (saved.value[f.key] ?? '')
       }
     }
     form.value = next
@@ -51,7 +53,7 @@ async function save() {
   const payload = { mail_source: source.value }
   for (const f of fields.value) {
     const v = (form.value[f.key] ?? '').trim()
-    if (f.type === 'password' && !v) {
+    if (isMasked(f) && !v) {
       if (saved.value[f.key] === '***') continue
     }
     payload[f.key] = v
@@ -61,7 +63,7 @@ async function save() {
     .filter((f) => f.required)
     .filter((f) => {
       const v = (form.value[f.key] ?? '').trim()
-      return !v && !(f.type === 'password' && saved.value[f.key] === '***')
+      return !v && !(isMasked(f) && saved.value[f.key] === '***')
     })
   if (missing.length) {
     ElMessage.warning('还没填：' + missing.map((f) => f.label).join('、'))
@@ -132,8 +134,9 @@ load()
         <el-form-item v-for="f in fields" :key="f.key" :label="f.label">
           <el-input
             v-model="form[f.key]"
-            :type="f.type === 'password' ? 'password' : 'text'"
+            :type="f.type === 'secret' ? 'textarea' : (f.type === 'password' ? 'password' : 'text')"
             :show-password="f.type === 'password'"
+            :autosize="f.type === 'secret' ? { rows: 3 } : undefined"
             :placeholder="phFor(f)"
           />
           <div v-if="f.help" class="hint" style="margin-top: 4px">{{ f.help }}</div>
