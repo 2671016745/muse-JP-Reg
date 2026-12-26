@@ -282,8 +282,12 @@ class IDataRiverMailProvider(MailProvider):
                             continue  # 旧信，不认
 
                     # 新邮件 → 请求正文找验证码
+                    # detail 接口返回的是纯正文（无 MIME 头），必须跳过
+                    # 「\r\n\r\n 之前当 header」的切分，否则整封被丢
                     body = self._message_body(mid)
-                    otp = extract_otp(_sanitize_body(body))
+                    otp = extract_otp(
+                        _sanitize_body(body), skip_header_cut=True
+                    )
                     if otp:
                         logger.info(
                             f"[idatariver] ✅ OTP={otp} (msg={mid}, "

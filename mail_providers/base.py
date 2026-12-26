@@ -138,17 +138,25 @@ _RE_TS_PARAM = re.compile(r"\bt=\d+\b")
 _RE_OTP6 = re.compile(r"(?<!#)(?<!\d)(\d{6})(?!\d)")
 
 
-def extract_otp(raw: str, code_pattern: Optional[str] = None) -> Optional[str]:
+def extract_otp(
+    raw: str,
+    code_pattern: Optional[str] = None,
+    skip_header_cut: bool = False,
+) -> Optional[str]:
     """从邮件原文提取 6 位 OTP。
 
     原本 mail_outlook.py 和 mail_cf.py 各写了一份，规则还不完全一样。
     收敛到这里，所有 provider 共用同一套防误判逻辑：
 
       1. 优先匹配 <span>XXXXXX</span>（HTML 标签包裹的验证码）
-      2. 跳过 MIME header（只搜 \\r\\n\\r\\n 之后的 body）
+      2. 跳过 MIME header（只搜 \\\\r\\\\n\\\\r\\\\n 之后的 body）
       3. 剔除邮箱地址（避免 user123456@x.com 误判）
       4. 剔除时间戳模式（m=+XXXXXX. 和 t=XXXXXXXXXX）
       5. 剔除 hex 颜色（前缀 # 或紧跟其他数字的不算）
+
+    skip_header_cut=True：detail 接口返回的已是纯正文（无 MIME 头），
+    不能按 \\\\r\\\\n\\\\r\\\\n 切——否则「正文以边界符结尾」的邮件会把
+    整封内容丢掉（实测 iDataRiver 的 Meta 验证码邮件就踩过）。
     """
     if not raw:
         return None
@@ -157,8 +165,11 @@ def extract_otp(raw: str, code_pattern: Optional[str] = None) -> Optional[str]:
     if m:
         return m.group(1)
 
-    body_start = raw.find("\r\n\r\n")
-    text = raw[body_start:] if body_start != -1 else raw
+    if not skip_header_cut:
+        body_start = raw.find("\r\n\r\n")
+        text = raw[body_start:] if body_start != -1 else raw
+    else:
+        text = raw
 
     text = _RE_EMAIL_ADDR.sub("", text)
     text = _RE_TS_BOUNDARY.sub("", text)
